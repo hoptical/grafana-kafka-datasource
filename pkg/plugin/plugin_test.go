@@ -632,6 +632,11 @@ func TestCheckHealth_FixedMessages(t *testing.T) {
 			want:    "Could not reach the Kafka brokers",
 		},
 		{
+			name:    "deadline before the first attempt",
+			options: kafka_client.Options{BootstrapServers: closedAddr, HealthcheckTimeout: 50},
+			want:    "Health check timed out",
+		},
+		{
 			name:    "missing SASL credentials",
 			options: kafka_client.Options{BootstrapServers: closedAddr, SecurityProtocol: "SASL_PLAINTEXT"},
 			want:    "Invalid Kafka connection settings",

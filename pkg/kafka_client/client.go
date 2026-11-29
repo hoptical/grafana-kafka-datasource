@@ -858,7 +858,7 @@ func (client *KafkaClient) HealthCheck(ctx context.Context) error {
 				if lastErr != nil {
 					return fmt.Errorf("health check timed out after %d ms. Last error: %w", timeoutMs, lastErr)
 				}
-				return fmt.Errorf("health check timed out after %d ms", timeoutMs)
+				return fmt.Errorf("health check timed out after %d ms: %w", timeoutMs, context.DeadlineExceeded)
 			}
 			return fmt.Errorf("health check cancelled: %w", healthCtx.Err())
 		case <-ticker.C:
