@@ -315,6 +315,9 @@ func TestValidateSchemaRegistry_MultipleURLs(t *testing.T) {
 			if !strings.Contains(result.Message, tt.wantMessage) {
 				t.Fatalf("expected message containing %q, got %q", tt.wantMessage, result.Message)
 			}
+			if strings.Contains(result.Message, down) {
+				t.Fatalf("message must not name the failing endpoint, got %q", result.Message)
+			}
 		})
 	}
 }

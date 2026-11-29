@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -606,8 +607,8 @@ func TestBuildWrapTokenResponse(t *testing.T) {
 func TestGSSAPIStart_MissingBrokerHost(t *testing.T) {
 	m := &gssapiMechanism{nowFunc: time.Now}
 	m.newClient = func() (kerberosClient, error) { t.Fatal("should not construct a client without a host"); return nil, nil }
-	if _, _, err := m.Start(context.Background()); err == nil {
-		t.Fatal("expected an error when sasl.Metadata is absent from the context")
+	if _, _, err := m.Start(context.Background()); !errors.Is(err, ErrKerberos) {
+		t.Fatalf("expected ErrKerberos when sasl.Metadata is absent from the context, got %v", err)
 	}
 }
 

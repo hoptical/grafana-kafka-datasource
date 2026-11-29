@@ -563,7 +563,7 @@ func (d *KafkaDatasource) handleGetPartitions(ctx context.Context, req *backend.
 
 	if err := d.client.NewConnection(); err != nil {
 		log.DefaultLogger.Error("Failed to create connection", "error", err)
-		return sendJSON(sender, 500, map[string]string{"error": fmt.Sprintf("Failed to connect: %s", err.Error())})
+		return sendJSON(sender, 500, map[string]string{"error": kafkaErrorMessage(err, requestTimedOutMessage, "Failed to connect")})
 	}
 	partitions, err := d.client.GetTopicPartitions(ctx, topicName)
 	if err != nil {
@@ -572,7 +572,7 @@ func (d *KafkaDatasource) handleGetPartitions(ctx context.Context, req *backend.
 		if errors.Is(err, kafka_client.ErrTopicNotFound) {
 			return sendJSON(sender, 404, map[string]string{"error": fmt.Sprintf("topic %s not found", topicName)})
 		}
-		return sendJSON(sender, 500, map[string]string{"error": fmt.Sprintf("Failed to get partitions: %s", err.Error())})
+		return sendJSON(sender, 500, map[string]string{"error": kafkaErrorMessage(err, requestTimedOutMessage, "Failed to get partitions")})
 	}
 
 	return sendJSON(sender, 200, map[string]interface{}{"partitions": partitions, "topic": topicName})
@@ -594,12 +594,12 @@ func (d *KafkaDatasource) handleSearchTopics(ctx context.Context, req *backend.C
 	}
 	if err := d.client.NewConnection(); err != nil {
 		log.DefaultLogger.Error("Failed to create connection", "error", err)
-		return sendJSON(sender, 500, map[string]string{"error": fmt.Sprintf("Failed to connect: %s", err.Error())})
+		return sendJSON(sender, 500, map[string]string{"error": kafkaErrorMessage(err, requestTimedOutMessage, "Failed to connect")})
 	}
 	topics, err := d.client.GetTopics(ctx, prefix, limit)
 	if err != nil {
 		log.DefaultLogger.Error("Failed to get topics", "prefix", prefix, "error", err)
-		return sendJSON(sender, 500, map[string]string{"error": fmt.Sprintf("Failed to get topics: %s", err.Error())})
+		return sendJSON(sender, 500, map[string]string{"error": kafkaErrorMessage(err, requestTimedOutMessage, "Failed to get topics")})
 	}
 	log.DefaultLogger.Debug("Topic search results", "prefix", prefix, "count", len(topics))
 	return sendJSON(sender, 200, map[string]interface{}{
@@ -612,7 +612,8 @@ func (d *KafkaDatasource) handleSearchTopics(ctx context.Context, req *backend.C
 func (d *KafkaDatasource) handleValidateSchemaRegistry(ctx context.Context, req *backend.CallResourceRequest, sender backend.CallResourceResponseSender) error {
 	result, err := d.ValidateSchemaRegistry(ctx)
 	if err != nil {
-		return sendJSON(sender, 500, map[string]string{"error": err.Error()})
+		log.DefaultLogger.Error("Schema validation failed", "path", req.Path, "error", err)
+		return sendJSON(sender, 500, map[string]string{"error": "Validation failed"})
 	}
 
 	status := 200
@@ -638,7 +639,8 @@ func (d *KafkaDatasource) handleValidateAvroSchema(ctx context.Context, req *bac
 
 	result, err := d.ValidateAvroSchema(requestBody.Schema)
 	if err != nil {
-		return sendJSON(sender, 500, map[string]string{"error": err.Error()})
+		log.DefaultLogger.Error("Schema validation failed", "path", req.Path, "error", err)
+		return sendJSON(sender, 500, map[string]string{"error": "Validation failed"})
 	}
 
 	status := 200
@@ -663,7 +665,8 @@ func (d *KafkaDatasource) handleValidateProtobufSchema(ctx context.Context, req 
 
 	result, err := d.ValidateProtobufSchema(requestBody.Schema)
 	if err != nil {
-		return sendJSON(sender, 500, map[string]string{"error": err.Error()})
+		log.DefaultLogger.Error("Schema validation failed", "path", req.Path, "error", err)
+		return sendJSON(sender, 500, map[string]string{"error": "Validation failed"})
 	}
 
 	status := 200
@@ -724,7 +727,7 @@ func (d *KafkaDatasource) ValidateSchemaRegistry(ctx context.Context) (*backend.
 	// doesn't exist. A 404 (subject not found) means the endpoint works; any
 	// other error indicates a connection problem.
 	const testSubject = "_test_connectivity_subject_"
-	var failures []string
+	failures := 0
 	for _, u := range urls {
 		schemaClient := kafka_client.NewSchemaRegistryClient(
 			u,
@@ -733,26 +736,28 @@ func (d *KafkaDatasource) ValidateSchemaRegistry(ctx context.Context) (*backend.
 			httpClient,
 		)
 		if _, err := schemaClient.GetLatestSchema(testSubject); err != nil && !isSubjectNotFoundError(err) {
-			failures = append(failures, fmt.Sprintf("%s: %s", kafka_client.RedactSchemaRegistryURLs(u), err.Error()))
+			log.DefaultLogger.Error("Schema registry endpoint check failed",
+				"endpoint", kafka_client.RedactSchemaRegistryURLs(u), "error", err)
+			failures++
 		}
 	}
 
 	switch {
-	case len(failures) == len(urls) && len(urls) == 1:
+	case failures == len(urls) && len(urls) == 1:
 		return &backend.CheckHealthResult{
 			Status:  backend.HealthStatusError,
-			Message: fmt.Sprintf("Cannot connect to schema registry: %s", failures[0]),
+			Message: "Cannot connect to schema registry",
 		}, nil
-	case len(failures) == len(urls):
+	case failures == len(urls):
 		return &backend.CheckHealthResult{
 			Status:  backend.HealthStatusError,
-			Message: fmt.Sprintf("Cannot connect to any schema registry endpoint: %s", strings.Join(failures, "; ")),
+			Message: "Cannot connect to any schema registry endpoint",
 		}, nil
-	case len(failures) > 0:
+	case failures > 0:
 		return &backend.CheckHealthResult{
 			Status: backend.HealthStatusOk,
-			Message: fmt.Sprintf("Schema registry is accessible (%d/%d endpoints reachable; unreachable: %s)",
-				len(urls)-len(failures), len(urls), strings.Join(failures, "; ")),
+			Message: fmt.Sprintf("Schema registry is accessible (%d/%d endpoints reachable)",
+				len(urls)-failures, len(urls)),
 		}, nil
 	}
 
@@ -869,7 +874,7 @@ func (d *KafkaDatasource) CheckHealth(ctx context.Context, req *backend.CheckHea
 	err := d.client.HealthCheck(ctx)
 	if err != nil {
 		status = backend.HealthStatusError
-		message = err.Error()
+		message = kafkaErrorMessage(err, "Health check timed out", "Kafka health check failed")
 		log.DefaultLogger.Error("Plugin health check failed.", "error", err)
 	}
 

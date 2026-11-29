@@ -197,7 +197,7 @@ func (m *oauthBearerMechanism) Name() string {
 func (m *oauthBearerMechanism) Start(ctx context.Context) (sasl.StateMachine, []byte, error) {
 	token, err := m.getToken(ctx)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to fetch OAuth token: %w", err)
+		return nil, nil, fmt.Errorf("%w: %w", ErrOAuthToken, err)
 	}
 	msg := []byte(fmt.Sprintf("n,,\x01auth=Bearer %s\x01\x01", token))
 	return m, msg, nil

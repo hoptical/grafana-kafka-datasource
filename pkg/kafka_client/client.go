@@ -162,6 +162,17 @@ type KafkaMessage struct {
 // ErrTopicNotFound indicates the requested topic does not exist.
 var ErrTopicNotFound = errors.New("topic not found")
 
+// Failure types callers match with errors.Is to pick a fixed user-facing
+// message instead of exposing the underlying error text.
+var (
+	// ErrClientInit indicates the connection settings could not be applied.
+	ErrClientInit = errors.New("unable to initialize Kafka client")
+	// ErrOAuthToken indicates an OAUTHBEARER token could not be obtained.
+	ErrOAuthToken = errors.New("failed to fetch OAuth token")
+	// ErrKerberos indicates the client side of a GSSAPI handshake failed.
+	ErrKerberos = errors.New("kerberos authentication failed")
+)
+
 // decodeMessageValue decodes the message value based on the specified format.
 // For "avro", "protobuf", "plaintext", and "lineprotocol", it returns nil (decoding deferred).
 // For "json", it attempts JSON decoding and returns an error if it fails.
@@ -817,7 +828,7 @@ func (client *KafkaClient) SnapshotPull(ctx context.Context, reader *kafka.Reade
 
 func (client *KafkaClient) HealthCheck(ctx context.Context) error {
 	if err := client.NewConnection(); err != nil {
-		return fmt.Errorf("unable to initialize Kafka client: %w", err)
+		return fmt.Errorf("%w: %w", ErrClientInit, err)
 	}
 	brokers := len(client.Brokers)
 
@@ -855,7 +866,11 @@ func (client *KafkaClient) HealthCheck(ctx context.Context) error {
 			if err == nil {
 				return nil
 			}
-			lastErr = err
+			// An attempt cut off by the deadline says nothing about the cause,
+			// so keep the error from an earlier attempt.
+			if lastErr == nil || healthCtx.Err() == nil {
+				lastErr = err
+			}
 			grafanalog.DefaultLogger.Debug("Health check failed attempt", "error", err)
 		}
 	}

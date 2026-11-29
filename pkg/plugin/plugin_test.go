@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -568,6 +569,9 @@ func TestCallResource_Partitions_Error(t *testing.T) {
 	if sent.Status != 500 {
 		t.Fatalf("expected 500 got %d", sent.Status)
 	}
+	if body := string(sent.Body); body != `{"error":"Failed to get partitions"}` {
+		t.Fatalf("expected fixed error body, got %s", body)
+	}
 }
 
 func TestCallResource_Topics_Success(t *testing.T) {
@@ -600,6 +604,54 @@ func TestHealthCheck_Error(t *testing.T) {
 	result, _ := ds.CheckHealth(context.Background(), &backend.CheckHealthRequest{PluginContext: backend.PluginContext{DataSourceInstanceSettings: &backend.DataSourceInstanceSettings{}}})
 	if result.Status != backend.HealthStatusError {
 		t.Fatalf("expected error status")
+	}
+	if result.Message != "Kafka health check failed" {
+		t.Fatalf("expected fixed message, got %q", result.Message)
+	}
+}
+
+// These use a real KafkaClient so the whole error wrap chain is exercised.
+func TestCheckHealth_FixedMessages(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closedAddr := listener.Addr().String()
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name    string
+		options kafka_client.Options
+		want    string
+	}{
+		{
+			name:    "unreachable brokers",
+			options: kafka_client.Options{BootstrapServers: closedAddr, HealthcheckTimeout: 1000},
+			want:    "Could not reach the Kafka brokers",
+		},
+		{
+			name:    "missing SASL credentials",
+			options: kafka_client.Options{BootstrapServers: closedAddr, SecurityProtocol: "SASL_PLAINTEXT"},
+			want:    "Invalid Kafka connection settings",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := kafka_client.NewKafkaClient(tt.options)
+			ds := plugin.NewWithClient(&client)
+			defer ds.Dispose()
+
+			result, err := ds.CheckHealth(context.Background(), &backend.CheckHealthRequest{})
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if result.Status != backend.HealthStatusError || result.Message != tt.want {
+				t.Fatalf("got %v %q, want error %q", result.Status, result.Message, tt.want)
+			}
+		})
 	}
 }
 
@@ -741,6 +793,9 @@ func TestCallResource_Topics_SearchError(t *testing.T) {
 	_ = ds.CallResource(context.Background(), req, sender)
 	if sent.Status != 500 {
 		t.Fatalf("expected 500 for search error, got %d", sent.Status)
+	}
+	if body := string(sent.Body); body != `{"error":"Failed to get topics"}` {
+		t.Fatalf("expected fixed error body, got %s", body)
 	}
 }
 

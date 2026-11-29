@@ -365,6 +365,14 @@ func isCredentialError(err error) bool {
 // returns the GSS-API-framed AP_REQ as the initial response. See the
 // package (type) doc comment for the full wire sequence.
 func (m *gssapiMechanism) Start(ctx context.Context) (sasl.StateMachine, []byte, error) {
+	session, initial, err := m.start(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", ErrKerberos, err)
+	}
+	return session, initial, nil
+}
+
+func (m *gssapiMechanism) start(ctx context.Context) (sasl.StateMachine, []byte, error) {
 	md := sasl.MetadataFromContext(ctx)
 	if md == nil || md.Host == "" {
 		return nil, nil, fmt.Errorf("GSSAPI authentication requires a broker host, but none was provided")
