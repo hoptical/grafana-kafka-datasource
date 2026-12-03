@@ -25,3 +25,7 @@ overrides:
   moment@<2.31.0: 2.31.0
   katex@<0.18.2: 0.18.2
   basic-ftp@<6.2.4: 6.2.4
+  cross-spawn@<7.1.0: 7.1.0
+  websocket-driver@<0.8.2: 0.8.2
+  ws@>=8.0.0 <8.23.0: 8.23.0
+  react-router@>=6.0.0 <7.18.7: 7.18.7
