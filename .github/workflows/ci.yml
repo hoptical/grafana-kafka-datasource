@@ -256,7 +256,11 @@ jobs:
     needs: [playwright-tests]
     runs-on: ubuntu-latest
     steps:
+      # persist-credentials: false so the checkout inside deploy-report-pages does not hit
+      # "Duplicate header: Authorization" (checkout v7 keeps its token in a separate config file).
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Publish report
         uses: grafana/plugin-actions/playwright-gh-pages/deploy-report-pages@deploy-report-pages/v1.1.0
         with:
