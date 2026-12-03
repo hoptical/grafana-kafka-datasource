@@ -1,5 +1,13 @@
 # Changelog
 
+## [v1.11.3](https://github.com/hoptical/grafana-kafka-datasource/tree/v1.11.3)
+
+[Full Changelog](https://github.com/hoptical/grafana-kafka-datasource/compare/v1.11.2...v1.11.3)
+
+- Chore: bump GitHub Actions to latest versions ([#199](https://github.com/hoptical/grafana-kafka-datasource/pull/199))
+- Fix: resolve plugin-validator security findings (cross-spawn, websocket-driver, ws, react-router) ([#198](https://github.com/hoptical/grafana-kafka-datasource/pull/198))
+- Fix: return fixed messages for Kafka and Schema Registry errors ([#197](https://github.com/hoptical/grafana-kafka-datasource/pull/197))
+
 ## [v1.11.2](https://github.com/hoptical/grafana-kafka-datasource/tree/v1.11.2)
 
 [Full Changelog](https://github.com/hoptical/grafana-kafka-datasource/compare/v1.11.1...v1.11.2)
