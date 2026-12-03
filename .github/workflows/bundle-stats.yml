@@ -20,7 +20,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - uses: grafana/plugin-actions/bundle-size@bundle-size/v1.1.1
+      - uses: grafana/plugin-actions/bundle-size@bundle-size/v1.1.2
         continue-on-error: true
