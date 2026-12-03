@@ -91,10 +91,10 @@ same way as `saslPassword` and other encrypted datasource fields.
 
 ### Error surfacing
 
-Token-fetch failures are wrapped as `failed to fetch OAuth token: <cause>` (for example,
-an unreachable token endpoint, a non-200 response, or a malformed/missing
-`access_token`/`expires_in` in the response), so they are distinguishable from generic
-Kafka connection errors in the **Save & Test** / health check result.
+**Save & Test** reports a token-fetch failure as `Could not get an OAuth token`, so it is
+distinguishable from other Kafka connection errors. The cause (for example, an unreachable
+token endpoint, a non-200 response, or a malformed/missing `access_token`/`expires_in` in
+the response) is written to the Grafana server log as `failed to fetch OAuth token: <cause>`.
 
 ## Limitations
 

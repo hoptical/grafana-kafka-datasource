@@ -180,6 +180,9 @@ func TestOAuthBearerMechanism_TokenEndpointError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for non-200 token endpoint response")
 	}
+	if !errors.Is(err, ErrOAuthToken) {
+		t.Fatalf("expected ErrOAuthToken, got %v", err)
+	}
 	if !strings.Contains(err.Error(), "status 401") {
 		t.Fatalf("expected status code in error, got %v", err)
 	}

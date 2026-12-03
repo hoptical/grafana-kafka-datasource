@@ -82,8 +82,8 @@ they are stored the same way as `saslPassword` and other encrypted datasource fi
 
 v1.9.0 briefly offered `saslGssapiKrb5ConfigPath` and `saslGssapiKeytabPath`. These settings
 have been removed and are now ignored, so a datasource that relied on them fails Save & Test
-with `GSSAPI authentication requires krb5.conf content` (or the keytab equivalent) until it is
-migrated:
+with `Invalid Kafka connection settings` until it is migrated (the Grafana server log shows
+`GSSAPI authentication requires krb5.conf content`, or the keytab equivalent):
 
 1. Keep a copy of the krb5.conf and keytab files the paths pointed to.
 2. Paste the contents of krb5.conf into **krb5.conf Content** (`jsonData.saslGssapiKrb5Config`).
@@ -118,10 +118,11 @@ in which the plugin always selects "no security layer" (the only one Kafka imple
 
 ### Error surfacing
 
-Configuration, login, and service-ticket errors are wrapped so each stage is
-distinguishable in the **Save & Test** / health check result: `invalid Kerberos
-configuration: ...`, `invalid Kerberos keytab: ...`, `Kerberos login failed for
-<principal>@<realm>: ...`, and `Kerberos service ticket request failed for SPN <spn>: ...`
+**Save & Test** shows a fixed message: `Invalid Kafka connection settings` for
+configuration errors and `Kerberos authentication failed` for login and service-ticket
+errors. The Grafana server log has the detail for each stage: `invalid Kerberos
+configuration: ...`, `invalid Kerberos keytab: ...`, `kerberos login failed for
+<principal>@<realm>: ...`, and `kerberos service ticket request failed for SPN <spn>: ...`
 (the SPN is almost always the most useful detail when GSSAPI authentication fails against a
 real cluster — see Limitations below).
 
