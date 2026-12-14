@@ -226,7 +226,7 @@ export class DataSource extends DataSourceWithBackend<KafkaQuery, KafkaDataSourc
     } catch (err: any) {
       return {
         status: 'error',
-        message: err?.message || 'Failed to validate schema registry',
+        message: err?.data?.message || err?.message || 'Failed to validate schema registry',
       };
     }
   }

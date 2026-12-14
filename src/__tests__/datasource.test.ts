@@ -612,4 +612,13 @@ describe('DataSource', () => {
       expect(capturedAddr.stream).toBe(mockInstanceSettings.uid);
     });
   });
+
+  describe('validateSchemaRegistry', () => {
+    it('shows the message the backend sent with a failed request', async () => {
+      const message = 'Schema registry URL must not contain credentials';
+      (ds as any).getResource.mockRejectedValueOnce({ status: 400, data: { status: 'error', message } });
+
+      await expect(ds.validateSchemaRegistry()).resolves.toEqual({ status: 'error', message });
+    });
+  });
 });

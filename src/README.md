@@ -71,6 +71,7 @@ You can configure the data source with Grafana's provisioning feature. See the [
 
 ### Schema Registry
 
+- **Credentials:** enter them in the **Username** and **Password** fields; the password is stored encrypted. The URL is stored in clear text, so a URL with credentials (`http://user:password@host`), query parameters or a fragment is rejected. If you upgrade from 1.11.3 or earlier with credentials in the URL, move them to these fields and rotate the password.
 - **Multiple URLs:** enter one URL, or several comma-separated URLs for a high-availability deployment (for example `http://sr1:8081,http://sr2:8081`). The plugin keeps using the last instance that answered and moves to the next one on connection errors or `5xx`/`429` responses. Client errors such as `404` (unknown subject) or `401` are returned straight away, because another instance would give the same answer. The **Test connection** button next to the Schema Registry option in the Query Editor checks every URL and reports which ones are unreachable.
 - **TLS:**
   - **Same as Kafka** (default): the Schema Registry uses the CA certificate, client certificate and skip-verify settings from the Kafka TLS section. If your brokers and registry share a CA and client certificate, mTLS to the registry already works with no extra setup.

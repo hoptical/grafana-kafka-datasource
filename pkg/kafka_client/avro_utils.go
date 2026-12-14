@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -34,6 +33,23 @@ type SchemaRegistryClient struct {
 	// preferred is the index of the last endpoint that answered, so steady-state
 	// requests go straight to a healthy instance.
 	preferred atomic.Int32
+
+	// configErr is set when the configured URL is rejected; no request is sent.
+	configErr error
+}
+
+// ErrSchemaRegistryURL reports a Schema Registry URL that may carry a secret.
+// The URL is stored unencrypted, so credentials belong in the dedicated fields.
+var ErrSchemaRegistryURL = errors.New("schema registry URL must not contain credentials, query parameters or fragments; use the Username and Password fields")
+
+// ValidateSchemaRegistryURLs checks the raw, possibly comma-separated, URL
+// setting. It looks at the whole string, so a secret containing a comma cannot
+// slip through in pieces.
+func ValidateSchemaRegistryURLs(raw string) error {
+	if strings.ContainsAny(raw, "@?#") {
+		return ErrSchemaRegistryURL
+	}
+	return nil
 }
 
 // ParseSchemaRegistryURLs splits a comma-separated list of Schema Registry URLs,
@@ -49,25 +65,17 @@ func ParseSchemaRegistryURLs(raw string) []string {
 	return urls
 }
 
-// RedactSchemaRegistryURLs returns the comma-separated URL list with any
-// userinfo credentials stripped, for safe logging.
+// RedactSchemaRegistryURLs returns the comma-separated URL list in a form that
+// is safe to log. A rejected value is not echoed at all.
 func RedactSchemaRegistryURLs(raw string) string {
+	if ValidateSchemaRegistryURLs(raw) != nil {
+		return redactedInvalidURL
+	}
 	urls := ParseSchemaRegistryURLs(raw)
 	for i, u := range urls {
-		urls[i] = redactURL(u)
+		urls[i] = redactEndpoint(u)
 	}
 	return strings.Join(urls, ",")
-}
-
-func redactURL(u string) string {
-	parsed, err := url.Parse(u)
-	if err != nil {
-		return "<invalid url>"
-	}
-	if parsed.User != nil {
-		parsed.User = nil
-	}
-	return parsed.String()
 }
 
 // NewSchemaRegistryClient creates a new Schema Registry client.
@@ -79,10 +87,11 @@ func NewSchemaRegistryClient(baseURL, username, password string, httpClient *htt
 		httpClient = &http.Client{Timeout: 30 * time.Second}
 	}
 	return &SchemaRegistryClient{
-		BaseURLs: ParseSchemaRegistryURLs(baseURL),
-		Username: username,
-		Password: password,
-		Client:   httpClient,
+		BaseURLs:  ParseSchemaRegistryURLs(baseURL),
+		Username:  username,
+		Password:  password,
+		Client:    httpClient,
+		configErr: ValidateSchemaRegistryURLs(baseURL),
 	}
 }
 
@@ -96,6 +105,10 @@ func shouldFailover(status int) bool {
 // last healthy one. It returns the first response that is not a failover
 // candidate; the caller owns closing its body.
 func (s *SchemaRegistryClient) doGet(path string) (*http.Response, error) {
+	if s.configErr != nil {
+		return nil, s.configErr
+	}
+
 	n := len(s.BaseURLs)
 	if n == 0 {
 		return nil, fmt.Errorf("no schema registry URL configured")
@@ -115,9 +128,8 @@ func (s *SchemaRegistryClient) doGet(path string) (*http.Response, error) {
 
 		req, err := http.NewRequest("GET", base+path, nil)
 		if err != nil {
-			// The parse error echoes the raw URL, including any userinfo, so
-			// report only the redacted form.
-			lastErr = fmt.Errorf("invalid schema registry URL %s", redactURL(base))
+			// The parse error echoes the raw URL, so report only the redacted form.
+			lastErr = fmt.Errorf("invalid schema registry URL %s", redactEndpoint(base))
 			failures = append(failures, lastErr.Error())
 			continue
 		}
@@ -127,15 +139,19 @@ func (s *SchemaRegistryClient) doGet(path string) (*http.Response, error) {
 
 		resp, err := s.Client.Do(req)
 		if err != nil {
+			// The HTTP error echoes the request URL, and callers log it and
+			// show it in error frames.
+			err = sanitizeURLError(err, base)
+
 			// Stop on cancellation only. http.Client.Timeout surfaces as
 			// context.DeadlineExceeded, and a hung instance must still fail over.
 			if errors.Is(err, context.Canceled) {
 				return nil, err
 			}
 			log.DefaultLogger.Debug("Schema registry endpoint unreachable, trying next",
-				"endpoint", redactURL(base), "error", err)
+				"endpoint", redactEndpoint(base), "error", err)
 			lastErr = err
-			failures = append(failures, fmt.Sprintf("%s: %v", redactURL(base), err))
+			failures = append(failures, fmt.Sprintf("%s: %v", redactEndpoint(base), err))
 			continue
 		}
 
@@ -143,9 +159,9 @@ func (s *SchemaRegistryClient) doGet(path string) (*http.Response, error) {
 			body, _ := io.ReadAll(resp.Body)
 			_ = resp.Body.Close()
 			log.DefaultLogger.Debug("Schema registry endpoint unhealthy, trying next",
-				"endpoint", redactURL(base), "statusCode", resp.StatusCode,
+				"endpoint", redactEndpoint(base), "statusCode", resp.StatusCode,
 				"responsePreview", truncatePreview(body, 200))
-			failures = append(failures, fmt.Sprintf("%s: status %d", redactURL(base), resp.StatusCode))
+			failures = append(failures, fmt.Sprintf("%s: status %d", redactEndpoint(base), resp.StatusCode))
 			continue
 		}
 

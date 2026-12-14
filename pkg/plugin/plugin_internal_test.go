@@ -243,6 +243,22 @@ func TestValidateSchemaRegistry_Branches(t *testing.T) {
 		}
 	})
 
+	t.Run("URL with secrets", func(t *testing.T) {
+		for _, raw := range []string{"http://user:secret@registry.example", "http://registry.example?token=secret"} {
+			ds := NewWithClient(&internalMockClient{schemaRegistryURL: raw})
+			result, err := ds.ValidateSchemaRegistry(context.Background())
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if result.Status != backend.HealthStatusError {
+				t.Fatalf("expected error status")
+			}
+			if !strings.Contains(result.Message, "Username and Password") || strings.Contains(result.Message, "secret") {
+				t.Fatalf("unexpected message: %q", result.Message)
+			}
+		}
+	})
+
 	t.Run("nil http client", func(t *testing.T) {
 		ds := NewWithClient(&internalMockClient{schemaRegistryURL: "http://registry.example"})
 		result, err := ds.ValidateSchemaRegistry(context.Background())
@@ -300,7 +316,7 @@ func TestValidateSchemaRegistry_MultipleURLs(t *testing.T) {
 		{name: "single unreachable", urls: down, wantStatus: backend.HealthStatusError, wantMessage: "Cannot connect to schema registry"},
 		{name: "one invalid scheme", urls: up1.URL + ",ftp://registry.example", wantStatus: backend.HealthStatusError, wantMessage: "HTTP or HTTPS"},
 		{name: "only separators", urls: " , ", wantStatus: backend.HealthStatusError, wantMessage: "not configured"},
-		{name: "malformed URL is redacted", urls: "http://user:s%zzecret@example.test", wantStatus: backend.HealthStatusError, wantMessage: "Invalid schema registry URL format: <invalid url>"},
+		{name: "malformed URL is redacted", urls: "http://example.test/s%zzecret", wantStatus: backend.HealthStatusError, wantMessage: "Invalid schema registry URL format: <invalid url>"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -584,4 +600,18 @@ func frameHasField(frame *data.Frame, name string) bool {
 		}
 	}
 	return false
+}
+
+// Decode errors are logged and shown to dashboard viewers in error frames.
+func TestDecodeAvroMessage_RejectedRegistryURLIsNotEchoed(t *testing.T) {
+	client := &internalMockClient{schemaRegistryURL: "http://registry.example?token=secret"}
+	sm := NewStreamManager(client, 5, 1000)
+
+	_, err := decodeAvroMessage(sm, client, []byte{0, 0, 0, 0, 1}, &StreamConfig{AvroSchemaSource: "schemaRegistry"}, "topic")
+	if !errors.Is(err, kafka_client.ErrSchemaRegistryURL) {
+		t.Fatalf("expected ErrSchemaRegistryURL, got %v", err)
+	}
+	if strings.Contains(err.Error(), "secret") {
+		t.Fatalf("error leaks URL secret: %q", err.Error())
+	}
 }

@@ -2,6 +2,7 @@ package kafka_client
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,12 +46,15 @@ func truncateForLog(s string, n int) string {
 	return strings.ToValidUTF8(s[:n], "") + "...(truncated)"
 }
 
+// redactedInvalidURL stands in for a URL that cannot be safely echoed.
+const redactedInvalidURL = "<invalid url>"
+
 // redactEndpoint returns the endpoint with userinfo, query and fragment removed
 // so it is safe to log. It falls back to a placeholder if the URL can't be parsed.
 func redactEndpoint(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
-		return "<unparseable token endpoint>"
+		return redactedInvalidURL
 	}
 	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}).String()
 }
@@ -169,6 +173,15 @@ func safeInnerError(err error) error {
 		return context.Canceled
 	case errors.Is(err, errRedirectNotAllowed):
 		return errRedirectNotAllowed
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return io.ErrUnexpectedEOF
+	case errors.Is(err, io.EOF):
+		return io.EOF
+	}
+	// Certificate verification errors describe the certificate, not the URL.
+	var certErr *tls.CertificateVerificationError
+	if errors.As(err, &certErr) {
+		return certErr
 	}
 	var opErr *net.OpError
 	if errors.As(err, &opErr) {
@@ -176,6 +189,10 @@ func safeInnerError(err error) error {
 		var errno syscall.Errno
 		var dnsErr *net.DNSError
 		switch {
+		// crypto/tls reports alerts under these operations; their text is a
+		// fixed alert name.
+		case opErr.Op == "remote error" || opErr.Op == "local error":
+			inner = opErr.Err
 		case errors.As(opErr.Err, &errno):
 			inner = errno
 		case errors.As(opErr.Err, &dnsErr):

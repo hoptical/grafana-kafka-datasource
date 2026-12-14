@@ -7,9 +7,10 @@ import { deepFreeze } from '../test-utils/test-helpers';
 
 // Mock @grafana/ui components
 jest.mock('@grafana/ui', () => ({
-  InlineField: ({ children, label, required, tooltip }: any) => (
+  InlineField: ({ children, label, required, tooltip, invalid, error }: any) => (
     <div data-testid="inline-field" aria-label={label} data-required={required} data-tooltip={tooltip}>
       {children}
+      {invalid && <div role="alert">{error}</div>}
     </div>
   ),
   Tooltip: ({ children, content }: any) => (
@@ -747,6 +748,21 @@ describe('ConfigEditor', () => {
         }),
       })
     );
+  });
+
+  it.each(['http://user:secret@registry:8081', 'http://registry:8081?token=secret', 'http://registry:8081#secret'])(
+    'shows an error for the schema registry URL %s',
+    (schemaRegistryUrl) => {
+      renderConfigEditor({ schemaRegistryUrl });
+
+      expect(screen.getByText(/Remove credentials, query parameters and fragments/)).toBeInTheDocument();
+    }
+  );
+
+  it('accepts comma-separated schema registry URLs without an error', () => {
+    renderConfigEditor({ schemaRegistryUrl: 'http://sr1:8081,https://sr2:8081/registry' });
+
+    expect(screen.queryByText(/Remove credentials, query parameters and fragments/)).not.toBeInTheDocument();
   });
 
   it('calls onOptionsChange when JSON flatten depth changes', () => {

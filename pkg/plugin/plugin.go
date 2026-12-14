@@ -692,13 +692,19 @@ func (d *KafkaDatasource) ValidateSchemaRegistry(ctx context.Context) (*backend.
 			Message: "Schema registry URL is not configured",
 		}, nil
 	}
+	if kafka_client.ValidateSchemaRegistryURLs(schemaRegistryUrl) != nil {
+		return &backend.CheckHealthResult{
+			Status:  backend.HealthStatusError,
+			Message: "Schema registry URL must not contain credentials, query parameters or fragments; use the Username and Password fields",
+		}, nil
+	}
 
 	for _, u := range urls {
 		// Parse and validate URL format
 		parsedUrl, err := url.Parse(u)
 		if err != nil {
-			// The parse error can echo userinfo credentials, so only report the
-			// redacted entry.
+			// The parse error echoes the raw URL, so only report the redacted
+			// entry.
 			return &backend.CheckHealthResult{
 				Status:  backend.HealthStatusError,
 				Message: fmt.Sprintf("Invalid schema registry URL format: %s", kafka_client.RedactSchemaRegistryURLs(u)),
