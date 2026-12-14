@@ -85,6 +85,28 @@ func TestSchemaRegistryClient_GetSchemaByID_NoAuth(t *testing.T) {
 	}
 }
 
+func TestSchemaRegistryClient_BasicAuthWithOneField(t *testing.T) {
+	for name, creds := range map[string][2]string{
+		"username only": {"api-key", ""},
+		"password only": {"", "token"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				user, password, ok := r.BasicAuth()
+				if !ok || user != creds[0] || password != creds[1] {
+					t.Errorf("unexpected basic auth %q %q (sent=%v)", user, password, ok)
+				}
+				_ = json.NewEncoder(w).Encode(map[string]string{"schema": `{"type":"string"}`})
+			}))
+			defer server.Close()
+
+			if _, err := NewSchemaRegistryClient(server.URL, creds[0], creds[1], server.Client()).GetSchemaByID(1); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}
+
 func TestSchemaRegistryClient_GetSchemaByID_Error(t *testing.T) {
 	// Mock server that returns error
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

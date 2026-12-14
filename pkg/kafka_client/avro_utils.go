@@ -21,6 +21,16 @@ func truncatePreview(body []byte, max int) string {
 	return string(body[:max])
 }
 
+// SchemaRegistryStatusError reports a non-200 response from the Schema Registry.
+type SchemaRegistryStatusError struct {
+	StatusCode int
+	message    string
+}
+
+func (e *SchemaRegistryStatusError) Error() string {
+	return e.message
+}
+
 // SchemaRegistryClient handles communication with Confluent Schema Registry.
 // It accepts one or more registry endpoints and fails over between them on
 // connection errors and 5xx/429 responses.
@@ -133,7 +143,8 @@ func (s *SchemaRegistryClient) doGet(path string) (*http.Response, error) {
 			failures = append(failures, lastErr.Error())
 			continue
 		}
-		if s.Username != "" && s.Password != "" {
+		// Either may be empty: some registries take an API key as the username.
+		if s.Username != "" || s.Password != "" {
 			req.SetBasicAuth(s.Username, s.Password)
 		}
 
@@ -201,7 +212,10 @@ func (s *SchemaRegistryClient) GetSchemaByID(schemaID int) (string, error) {
 			"statusCode", resp.StatusCode,
 			"responseBodyLength", len(body),
 			"responsePreview", truncatePreview(body, 200))
-		return "", fmt.Errorf("schema registry returned status %d for schema ID %d (body: %d bytes)", resp.StatusCode, schemaID, len(body))
+		return "", &SchemaRegistryStatusError{
+			StatusCode: resp.StatusCode,
+			message:    fmt.Sprintf("schema registry returned status %d for schema ID %d (body: %d bytes)", resp.StatusCode, schemaID, len(body)),
+		}
 	}
 
 	var result struct {
@@ -243,7 +257,10 @@ func (s *SchemaRegistryClient) GetLatestSchema(subject string) (string, error) {
 			"statusCode", resp.StatusCode,
 			"responseBodyLength", len(body),
 			"responsePreview", truncatePreview(body, 200))
-		return "", fmt.Errorf("schema registry returned status %d for subject %q (body: %d bytes)", resp.StatusCode, subject, len(body))
+		return "", &SchemaRegistryStatusError{
+			StatusCode: resp.StatusCode,
+			message:    fmt.Sprintf("schema registry returned status %d for subject %q (body: %d bytes)", resp.StatusCode, subject, len(body)),
+		}
 	}
 
 	var result struct {

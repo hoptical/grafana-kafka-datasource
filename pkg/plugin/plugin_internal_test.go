@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -186,17 +187,19 @@ func TestSendJSON_SuccessAndMarshalFailure(t *testing.T) {
 }
 
 func TestIsSubjectNotFoundError(t *testing.T) {
-	if isSubjectNotFoundError(nil) {
-		t.Fatalf("expected nil error to be false")
+	notFound := &kafka_client.SchemaRegistryStatusError{StatusCode: http.StatusNotFound}
+	if !isSubjectNotFoundError(fmt.Errorf("failed to get latest schema: %w", notFound)) {
+		t.Fatalf("expected a wrapped 404 status to match")
 	}
-	if !isSubjectNotFoundError(errors.New("status 404 from registry")) {
-		t.Fatalf("expected 404 error to match")
-	}
-	if !isSubjectNotFoundError(errors.New("Subject not found in schema registry")) {
-		t.Fatalf("expected subject-not-found message to match")
-	}
-	if isSubjectNotFoundError(errors.New("connection reset")) {
-		t.Fatalf("expected unrelated error to be false")
+	for name, err := range map[string]error{
+		"nil":              nil,
+		"other status":     &kafka_client.SchemaRegistryStatusError{StatusCode: http.StatusUnauthorized},
+		"404 in the port":  errors.New(`Get "http://127.0.0.1:40471": connection refused`),
+		"unrelated errors": errors.New("connection reset"),
+	} {
+		if isSubjectNotFoundError(err) {
+			t.Errorf("%s: expected no match for %v", name, err)
+		}
 	}
 }
 

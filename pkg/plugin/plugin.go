@@ -852,13 +852,12 @@ func (d *KafkaDatasource) ValidateProtobufSchema(schema string) (*backend.CheckH
 	}, nil
 }
 
-// isSubjectNotFoundError checks if the error indicates a subject not found (404)
+// isSubjectNotFoundError reports whether the registry answered with a 404. It
+// goes by the status code, because a connection error carries the host and port,
+// which may contain "404" too.
 func isSubjectNotFoundError(err error) bool {
-	if err == nil {
-		return false
-	}
-	errStr := err.Error()
-	return strings.Contains(errStr, "404") || strings.Contains(errStr, "Subject not found")
+	var statusErr *kafka_client.SchemaRegistryStatusError
+	return errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusNotFound
 }
 
 func (d *KafkaDatasource) CheckHealth(ctx context.Context, req *backend.CheckHealthRequest) (*backend.CheckHealthResult, error) {
