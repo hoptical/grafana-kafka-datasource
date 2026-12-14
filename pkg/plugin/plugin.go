@@ -692,13 +692,19 @@ func (d *KafkaDatasource) ValidateSchemaRegistry(ctx context.Context) (*backend.
 			Message: "Schema registry URL is not configured",
 		}, nil
 	}
+	if kafka_client.ValidateSchemaRegistryURLs(schemaRegistryUrl) != nil {
+		return &backend.CheckHealthResult{
+			Status:  backend.HealthStatusError,
+			Message: "Schema registry URL must not contain credentials, query parameters or fragments; use the Username and Password fields",
+		}, nil
+	}
 
 	for _, u := range urls {
 		// Parse and validate URL format
 		parsedUrl, err := url.Parse(u)
 		if err != nil {
-			// The parse error can echo userinfo credentials, so only report the
-			// redacted entry.
+			// The parse error echoes the raw URL, so only report the redacted
+			// entry.
 			return &backend.CheckHealthResult{
 				Status:  backend.HealthStatusError,
 				Message: fmt.Sprintf("Invalid schema registry URL format: %s", kafka_client.RedactSchemaRegistryURLs(u)),
@@ -846,13 +852,12 @@ func (d *KafkaDatasource) ValidateProtobufSchema(schema string) (*backend.CheckH
 	}, nil
 }
 
-// isSubjectNotFoundError checks if the error indicates a subject not found (404)
+// isSubjectNotFoundError reports whether the registry answered with a 404. It
+// goes by the status code, because a connection error carries the host and port,
+// which may contain "404" too.
 func isSubjectNotFoundError(err error) bool {
-	if err == nil {
-		return false
-	}
-	errStr := err.Error()
-	return strings.Contains(errStr, "404") || strings.Contains(errStr, "Subject not found")
+	var statusErr *kafka_client.SchemaRegistryStatusError
+	return errors.As(err, &statusErr) && statusErr.StatusCode == http.StatusNotFound
 }
 
 func (d *KafkaDatasource) CheckHealth(ctx context.Context, req *backend.CheckHealthRequest) (*backend.CheckHealthResult, error) {

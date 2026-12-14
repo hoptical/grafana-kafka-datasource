@@ -234,6 +234,9 @@ export const ConfigEditor = (props: Props) => {
   const secureJsonData = (options.secureJsonData || {}) as KafkaSecureJsonData;
   const { secureJsonFields } = options;
 
+  // The URL is stored unencrypted and the backend rejects these characters.
+  const isSchemaRegistryUrlInvalid = /[@?#]/.test(jsonData.schemaRegistryUrl || '');
+
   const isSaslRequired = jsonData.securityProtocol === 'SASL_PLAINTEXT' || jsonData.securityProtocol === 'SASL_SSL';
   const isTlsRequired = jsonData.securityProtocol === 'SSL' || jsonData.securityProtocol === 'SASL_SSL';
 
@@ -574,7 +577,9 @@ export const ConfigEditor = (props: Props) => {
         <InlineField
           label="Schema Registry URL"
           labelWidth={25}
-          tooltip="URL of the Confluent Schema Registry (e.g., http://localhost:8081). For high availability, list several comma-separated URLs (e.g., http://sr1:8081,http://sr2:8081); the plugin fails over to the next one when an instance is unreachable."
+          tooltip="URL of the Confluent Schema Registry (e.g., http://localhost:8081). For high availability, list several comma-separated URLs (e.g., http://sr1:8081,http://sr2:8081); the plugin fails over to the next one when an instance is unreachable. Do not put credentials or query parameters in the URL."
+          invalid={isSchemaRegistryUrlInvalid}
+          error="Remove credentials, query parameters and fragments. Use the Username and Password fields."
           grow
         >
           <Input

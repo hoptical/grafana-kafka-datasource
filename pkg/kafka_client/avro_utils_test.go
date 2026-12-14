@@ -2,6 +2,7 @@ package kafka_client
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -81,6 +82,28 @@ func TestSchemaRegistryClient_GetSchemaByID_NoAuth(t *testing.T) {
 	}
 	if schema != `{"type": "string"}` {
 		t.Errorf("Expected schema, got %s", schema)
+	}
+}
+
+func TestSchemaRegistryClient_BasicAuthWithOneField(t *testing.T) {
+	for name, creds := range map[string][2]string{
+		"username only": {"api-key", ""},
+		"password only": {"", "token"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				user, password, ok := r.BasicAuth()
+				if !ok || user != creds[0] || password != creds[1] {
+					t.Errorf("unexpected basic auth %q %q (sent=%v)", user, password, ok)
+				}
+				_ = json.NewEncoder(w).Encode(map[string]string{"schema": `{"type":"string"}`})
+			}))
+			defer server.Close()
+
+			if _, err := NewSchemaRegistryClient(server.URL, creds[0], creds[1], server.Client()).GetSchemaByID(1); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
 	}
 }
 
@@ -249,12 +272,71 @@ func TestParseSchemaRegistryURLs(t *testing.T) {
 }
 
 func TestRedactSchemaRegistryURLs(t *testing.T) {
-	got := RedactSchemaRegistryURLs("http://user:secret@a:8081,http://b:8081")
-	if strings.Contains(got, "secret") || strings.Contains(got, "user") {
-		t.Fatalf("credentials not redacted: %q", got)
+	tests := map[string]string{
+		"http://a:8081, http://b:8081/":           "http://a:8081,http://b:8081",
+		"http://user:secret@a:8081,http://b:8081": "<invalid url>",
+		"http://a:8081?token=secret":              "<invalid url>",
+		"http://a:8081#secret":                    "<invalid url>",
+		"http://user:12,secret@a:8081":            "<invalid url>",
+		"localhost:8081":                          "<invalid url>",
 	}
-	if got != "http://a:8081,http://b:8081" {
-		t.Fatalf("unexpected redacted value %q", got)
+	for raw, want := range tests {
+		if got := RedactSchemaRegistryURLs(raw); got != want {
+			t.Errorf("RedactSchemaRegistryURLs(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
+
+func TestSchemaRegistryClient_RejectsURLWithSecrets(t *testing.T) {
+	var hits atomic.Int32
+	server := httptest.NewServer(schemaHandler(&hits))
+	defer server.Close()
+
+	for name, raw := range map[string]string{
+		"userinfo":          strings.Replace(server.URL, "://", "://user:secret@", 1),
+		"query":             server.URL + "?token=secret",
+		"fragment":          server.URL + "#secret",
+		"second entry":      server.URL + "," + server.URL + "?token=secret",
+		"comma in password": "http://user:12,secret@registry:8081",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := NewSchemaRegistryClient(raw, "", "", server.Client()).GetLatestSchema("s")
+			if !errors.Is(err, ErrSchemaRegistryURL) {
+				t.Fatalf("expected ErrSchemaRegistryURL, got %v", err)
+			}
+			if strings.Contains(err.Error(), "secret") {
+				t.Fatalf("error leaks URL secret: %q", err.Error())
+			}
+		})
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("expected no request for a rejected URL, got %d", hits.Load())
+	}
+}
+
+// A secret in the URL path is not rejected, so request errors must not carry
+// anything beyond the redacted endpoint.
+func TestSchemaRegistryClient_RequestErrorOmitsRequestDetails(t *testing.T) {
+	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", "http://[::1]:secret")
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer redirect.Close()
+
+	for name, raw := range map[string]string{
+		"unreachable":   deadURL(),
+		"all endpoints": deadURL() + "," + deadURL(),
+		"bad redirect":  redirect.URL,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := NewSchemaRegistryClient(raw, "", "", &http.Client{}).GetLatestSchema("s")
+			if err == nil {
+				t.Fatal("expected an error")
+			}
+			if strings.Contains(err.Error(), "secret") {
+				t.Fatalf("error echoes response details: %q", err.Error())
+			}
+		})
 	}
 }
 
@@ -396,7 +478,7 @@ func TestSchemaRegistryClient_FailoverOnClientTimeout(t *testing.T) {
 }
 
 func TestSchemaRegistryClient_InvalidURLErrorIsRedacted(t *testing.T) {
-	client := NewSchemaRegistryClient("http://user:s%zzecret@example.test", "", "", &http.Client{})
+	client := NewSchemaRegistryClient("http://example.test/user/s%zzecret", "", "", &http.Client{})
 	_, err := client.GetSchemaByID(1)
 	if err == nil {
 		t.Fatal("expected error for malformed URL")

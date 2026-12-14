@@ -503,8 +503,8 @@ func TestRedactEndpoint(t *testing.T) {
 	cases := map[string]string{
 		"https://user:pw@idp.example.com/oauth/token?secret=x#frag": "https://idp.example.com/oauth/token",
 		"https://idp.example.com/token":                             "https://idp.example.com/token",
-		"://bad":                                                    "<unparseable token endpoint>",
-		"not a url":                                                 "<unparseable token endpoint>",
+		"://bad":                                                    "<invalid url>",
+		"not a url":                                                 "<invalid url>",
 	}
 	for in, want := range cases {
 		if got := redactEndpoint(in); got != want {

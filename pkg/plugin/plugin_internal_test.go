@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -186,17 +187,19 @@ func TestSendJSON_SuccessAndMarshalFailure(t *testing.T) {
 }
 
 func TestIsSubjectNotFoundError(t *testing.T) {
-	if isSubjectNotFoundError(nil) {
-		t.Fatalf("expected nil error to be false")
+	notFound := &kafka_client.SchemaRegistryStatusError{StatusCode: http.StatusNotFound}
+	if !isSubjectNotFoundError(fmt.Errorf("failed to get latest schema: %w", notFound)) {
+		t.Fatalf("expected a wrapped 404 status to match")
 	}
-	if !isSubjectNotFoundError(errors.New("status 404 from registry")) {
-		t.Fatalf("expected 404 error to match")
-	}
-	if !isSubjectNotFoundError(errors.New("Subject not found in schema registry")) {
-		t.Fatalf("expected subject-not-found message to match")
-	}
-	if isSubjectNotFoundError(errors.New("connection reset")) {
-		t.Fatalf("expected unrelated error to be false")
+	for name, err := range map[string]error{
+		"nil":              nil,
+		"other status":     &kafka_client.SchemaRegistryStatusError{StatusCode: http.StatusUnauthorized},
+		"404 in the port":  errors.New(`Get "http://127.0.0.1:40471": connection refused`),
+		"unrelated errors": errors.New("connection reset"),
+	} {
+		if isSubjectNotFoundError(err) {
+			t.Errorf("%s: expected no match for %v", name, err)
+		}
 	}
 }
 
@@ -240,6 +243,22 @@ func TestValidateSchemaRegistry_Branches(t *testing.T) {
 		}
 		if !strings.Contains(result.Message, "HTTP or HTTPS") {
 			t.Fatalf("expected protocol validation message, got %q", result.Message)
+		}
+	})
+
+	t.Run("URL with secrets", func(t *testing.T) {
+		for _, raw := range []string{"http://user:secret@registry.example", "http://registry.example?token=secret"} {
+			ds := NewWithClient(&internalMockClient{schemaRegistryURL: raw})
+			result, err := ds.ValidateSchemaRegistry(context.Background())
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if result.Status != backend.HealthStatusError {
+				t.Fatalf("expected error status")
+			}
+			if !strings.Contains(result.Message, "Username and Password") || strings.Contains(result.Message, "secret") {
+				t.Fatalf("unexpected message: %q", result.Message)
+			}
 		}
 	})
 
@@ -300,7 +319,7 @@ func TestValidateSchemaRegistry_MultipleURLs(t *testing.T) {
 		{name: "single unreachable", urls: down, wantStatus: backend.HealthStatusError, wantMessage: "Cannot connect to schema registry"},
 		{name: "one invalid scheme", urls: up1.URL + ",ftp://registry.example", wantStatus: backend.HealthStatusError, wantMessage: "HTTP or HTTPS"},
 		{name: "only separators", urls: " , ", wantStatus: backend.HealthStatusError, wantMessage: "not configured"},
-		{name: "malformed URL is redacted", urls: "http://user:s%zzecret@example.test", wantStatus: backend.HealthStatusError, wantMessage: "Invalid schema registry URL format: <invalid url>"},
+		{name: "malformed URL is redacted", urls: "http://example.test/s%zzecret", wantStatus: backend.HealthStatusError, wantMessage: "Invalid schema registry URL format: <invalid url>"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -584,4 +603,18 @@ func frameHasField(frame *data.Frame, name string) bool {
 		}
 	}
 	return false
+}
+
+// Decode errors are logged and shown to dashboard viewers in error frames.
+func TestDecodeAvroMessage_RejectedRegistryURLIsNotEchoed(t *testing.T) {
+	client := &internalMockClient{schemaRegistryURL: "http://registry.example?token=secret"}
+	sm := NewStreamManager(client, 5, 1000)
+
+	_, err := decodeAvroMessage(sm, client, []byte{0, 0, 0, 0, 1}, &StreamConfig{AvroSchemaSource: "schemaRegistry"}, "topic")
+	if !errors.Is(err, kafka_client.ErrSchemaRegistryURL) {
+		t.Fatalf("expected ErrSchemaRegistryURL, got %v", err)
+	}
+	if strings.Contains(err.Error(), "secret") {
+		t.Fatalf("error leaks URL secret: %q", err.Error())
+	}
 }
