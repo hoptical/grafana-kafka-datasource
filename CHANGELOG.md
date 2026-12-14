@@ -1,5 +1,14 @@
 # Changelog
 
+## [v1.11.4](https://github.com/hoptical/grafana-kafka-datasource/tree/v1.11.4)
+
+[Full Changelog](https://github.com/hoptical/grafana-kafka-datasource/compare/v1.11.3...v1.11.4)
+
+**Upgrade note:** a Schema Registry URL that contains credentials (`http://user:password@host`), query parameters or a fragment is now rejected. Move the credentials to the **Username** and **Password** fields and rotate the password.
+
+- Fix: resolve plugin-validator security findings (npm advisories, Go 1.26.12, x/net) ([#202](https://github.com/hoptical/grafana-kafka-datasource/pull/202))
+- Fix: keep secrets in the Schema Registry URL out of logs and config ([#201](https://github.com/hoptical/grafana-kafka-datasource/pull/201))
+
 ## [v1.11.3](https://github.com/hoptical/grafana-kafka-datasource/tree/v1.11.3)
 
 [Full Changelog](https://github.com/hoptical/grafana-kafka-datasource/compare/v1.11.2...v1.11.3)
