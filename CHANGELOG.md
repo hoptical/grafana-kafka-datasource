@@ -4,7 +4,8 @@
 
 **Upgrade note:** an OAuth token endpoint URL that contains credentials (`https://user:password@host`), query parameters or a fragment is now rejected, and Kafka connections that use it fail until you change the URL:
 
-- Credentials: move them to the **Client ID** and **Client Secret** fields and rotate the secret.
+- Credentials in `user:password@` form: they were sent as HTTP Basic authentication, which is no longer supported for the token endpoint. Remove them and rotate that password.
+- `client_id` or `client_secret` query parameters: move them to the **Client ID** and **Client Secret** fields and rotate the secret.
 - Azure AD B2C with `?p=<policy>`: put the policy in the path instead.
 - Microsoft Entra ID (Azure AD) v2.0 URLs have no query parameters and need no change.
 

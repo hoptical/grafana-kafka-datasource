@@ -360,7 +360,7 @@ export const ConfigEditor = (props: Props) => {
                   labelWidth={20}
                   tooltip="OAuth 2.0 token endpoint URL used for the client_credentials grant. Do not put credentials or query parameters in the URL."
                   invalid={isSaslOauthTokenEndpointInvalid}
-                  error="Remove credentials, query parameters and fragments. Use the Client ID and Client Secret fields."
+                  error="Remove credentials, query parameters and fragments. OAuth client credentials go in the Client ID and Client Secret fields."
                   grow
                   required
                 >

@@ -69,13 +69,13 @@ same way as `saslPassword` and other encrypted datasource fields.
 A token endpoint URL with credentials, query parameters or a fragment is now rejected, and
 Kafka connections that use it fail until you change the URL:
 
-| Token endpoint URL has                                | What to do                                                                                                         |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `user:password@`                                      | Remove it, enter the values in **Client ID** and **Client Secret**, then rotate the secret.                        |
-| `client_id` or `client_secret` parameters             | Same as above.                                                                                                     |
-| A `scope` parameter                                   | Move the value to **Scope**.                                                                                       |
-| `?p=<policy>` (Azure AD B2C)                          | Move the policy into the path: `https://<tenant>.b2clogin.com/<tenant>.onmicrosoft.com/<policy>/oauth2/v2.0/token` |
-| Any other query parameter that your provider requires | Not supported. [Open an issue](https://github.com/hoptical/grafana-kafka-datasource/issues).                       |
+| Token endpoint URL has                                | What to do                                                                                                                                                                                            |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user:password@`                                      | HTTP Basic authentication to the token endpoint is no longer supported. Remove it from the URL and rotate that password. **Client ID** and **Client Secret** must hold the OAuth client's own values. |
+| `client_id` or `client_secret` parameters             | Remove them, enter the values in **Client ID** and **Client Secret**, then rotate the secret.                                                                                                         |
+| A `scope` parameter                                   | Move the value to **Scope**.                                                                                                                                                                          |
+| `?p=<policy>` (Azure AD B2C)                          | Move the policy into the path: `https://<tenant>.b2clogin.com/<tenant>.onmicrosoft.com/<policy>/oauth2/v2.0/token`                                                                                    |
+| Any other query parameter that your provider requires | Not supported. [Open an issue](https://github.com/hoptical/grafana-kafka-datasource/issues).                                                                                                          |
 
 Microsoft Entra ID (formerly Azure AD): the v2.0 endpoint,
 `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token`, has no query parameters, so
