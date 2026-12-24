@@ -169,6 +169,10 @@ var (
 	ErrClientInit = errors.New("unable to initialize Kafka client")
 	// ErrOAuthToken indicates an OAUTHBEARER token could not be obtained.
 	ErrOAuthToken = errors.New("failed to fetch OAuth token")
+	// ErrOAuthTokenEndpoint reports a token endpoint URL that may carry a
+	// secret. The URL is stored unencrypted, so credentials belong in the
+	// client ID and client secret fields.
+	ErrOAuthTokenEndpoint = errors.New("OAuth token endpoint URL must not contain credentials, query parameters or fragments")
 	// ErrKerberos indicates the client side of a GSSAPI handshake failed.
 	ErrKerberos = errors.New("kerberos authentication failed")
 )

@@ -24,6 +24,8 @@ func kafkaErrorMessage(err error, timeoutMsg, fallbackMsg string) string {
 		return "Invalid Kafka connection settings"
 	// Authentication comes before the network checks: fetching a token or a
 	// Kerberos ticket can itself fail with a network error.
+	case errors.Is(err, kafka_client.ErrOAuthTokenEndpoint):
+		return "OAuth token endpoint URL must not contain credentials, query parameters or fragments"
 	case errors.Is(err, kafka_client.ErrOAuthToken):
 		return "Could not get an OAuth token"
 	case errors.Is(err, kafka_client.ErrKerberos):

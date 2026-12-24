@@ -122,12 +122,17 @@ func rejectRedirects(req *http.Request, via []*http.Request) error {
 	return errRedirectNotAllowed
 }
 
-// validateTokenEndpoint requires HTTPS for the token endpoint, since the
-// request carries the client secret in its body. Plaintext HTTP is allowed
-// only against loopback addresses, so local/test token servers (e.g.
-// httptest.NewServer) keep working without weakening the real-world
-// requirement.
+// validateTokenEndpoint rejects a URL with userinfo, a query or a fragment,
+// and requires HTTPS, since the request carries the client secret in its body.
+// Plaintext HTTP is allowed only against loopback addresses, so local/test
+// token servers (e.g. httptest.NewServer) keep working without weakening the
+// real-world requirement.
 func validateTokenEndpoint(rawURL string) error {
+	// Checked on the raw string, as for the Schema Registry URL, so a malformed
+	// URL or an empty query or fragment cannot slip through.
+	if strings.ContainsAny(rawURL, "@?#") {
+		return ErrOAuthTokenEndpoint
+	}
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		// The parse error embeds the raw URL (and its inner error can echo URL

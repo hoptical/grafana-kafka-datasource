@@ -59,7 +59,7 @@ This plugin connects your Grafana instance directly to Kafka brokers, allowing y
 2. Configure connection settings:
    - **Broker address** (e.g. `localhost:9094` or `kafka:9092`)
    - **Private Data Source Connect (PDC)** (optional; requires PDC to be configured in Grafana)
-   - **Authentication** (SASL — PLAIN, SCRAM, OAUTHBEARER/OIDC client credentials, or GSSAPI/Kerberos — SSL/TLS, optional)
+   - **Authentication** (SASL — PLAIN, SCRAM, OAUTHBEARER/OIDC client credentials, or GSSAPI/Kerberos — SSL/TLS, optional). The OAuth token endpoint URL must not contain credentials, query parameters or fragments; see [upgrading from 1.11.4 or earlier](https://github.com/hoptical/grafana-kafka-datasource/blob/main/docs/OAUTH2_AUTH.md#upgrading-from-1114-or-earlier).
    - **Schema Registry** (if using Avro or Protobuf with Schema Registry; see [Schema Registry](#schema-registry))
    - **Timeout settings** (default: two seconds)
 

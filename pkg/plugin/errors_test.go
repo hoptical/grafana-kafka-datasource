@@ -25,6 +25,7 @@ func TestKafkaErrorMessage(t *testing.T) {
 	}{
 		{"client init", fmt.Errorf("%w: %w", kafka_client.ErrClientInit, errors.New("bad CA")), "Invalid Kafka connection settings"},
 		{"oauth over network", fmt.Errorf("%w: %w", kafka_client.ErrOAuthToken, dialErr), "Could not get an OAuth token"},
+		{"oauth endpoint", fmt.Errorf("%w: %w", kafka_client.ErrOAuthToken, kafka_client.ErrOAuthTokenEndpoint), "OAuth token endpoint URL must not contain credentials, query parameters or fragments"},
 		{"kerberos over network", fmt.Errorf("%w: %w", kafka_client.ErrKerberos, dialErr), "Kerberos authentication failed"},
 		{"sasl rejected", fmt.Errorf("%w: bad password", kafka.SASLAuthenticationFailed), "Kafka authentication failed"},
 		{"sasl mechanism", kafka.UnsupportedSASLMechanism, "Kafka authentication failed"},
