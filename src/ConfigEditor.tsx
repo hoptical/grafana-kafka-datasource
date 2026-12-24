@@ -236,6 +236,7 @@ export const ConfigEditor = (props: Props) => {
 
   // The URL is stored unencrypted and the backend rejects these characters.
   const isSchemaRegistryUrlInvalid = /[@?#]/.test(jsonData.schemaRegistryUrl || '');
+  const isSaslOauthTokenEndpointInvalid = /[@?#]/.test(jsonData.saslOauthTokenEndpoint || '');
 
   const isSaslRequired = jsonData.securityProtocol === 'SASL_PLAINTEXT' || jsonData.securityProtocol === 'SASL_SSL';
   const isTlsRequired = jsonData.securityProtocol === 'SSL' || jsonData.securityProtocol === 'SASL_SSL';
@@ -357,7 +358,9 @@ export const ConfigEditor = (props: Props) => {
                 <InlineField
                   label="Token Endpoint"
                   labelWidth={20}
-                  tooltip="OAuth 2.0 token endpoint URL used for the client_credentials grant"
+                  tooltip="OAuth 2.0 token endpoint URL used for the client_credentials grant. Do not put credentials or query parameters in the URL."
+                  invalid={isSaslOauthTokenEndpointInvalid}
+                  error="Remove credentials, query parameters and fragments. OAuth client credentials go in the Client ID and Client Secret fields."
                   grow
                   required
                 >

@@ -33,7 +33,9 @@ In the datasource's **Authentication** section:
 3. Fill in:
    - **Token Endpoint**: your identity provider's OAuth 2.0 token URL. Must be `https://`
      (plaintext `http://` is only permitted for `localhost`/loopback addresses, to support
-     local testing).
+     local testing). Must not contain credentials (`user:password@host`), query parameters
+     or a fragment, because the URL is stored in clear text. In practice, the characters
+     `@`, `?` and `#` are rejected.
    - **Client ID**: the OAuth client identifier (not secret).
    - **Client Secret**: the OAuth client secret (stored encrypted).
    - **Scope** (optional): a space-delimited scope string requested from the token
@@ -62,6 +64,23 @@ with these OAuth fields; only one credential set applies at a time.
 `saslOauthClientSecret` is the only OAuth field treated as a secret; it is stored the
 same way as `saslPassword` and other encrypted datasource fields.
 
+## Upgrading from 1.11.4 or earlier
+
+A token endpoint URL with credentials, query parameters or a fragment is now rejected, and
+Kafka connections that use it fail until you change the URL:
+
+| Token endpoint URL has                                | What to do                                                                                                                                                                                            |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user:password@`                                      | HTTP Basic authentication to the token endpoint is no longer supported. Remove it from the URL and rotate that password. **Client ID** and **Client Secret** must hold the OAuth client's own values. |
+| `client_id` or `client_secret` parameters             | Remove them, enter the values in **Client ID** and **Client Secret**, then rotate the secret.                                                                                                         |
+| A `scope` parameter                                   | Move the value to **Scope**.                                                                                                                                                                          |
+| `?p=<policy>` (Azure AD B2C)                          | Move the policy into the path: `https://<tenant>.b2clogin.com/<tenant>.onmicrosoft.com/<policy>/oauth2/v2.0/token`                                                                                    |
+| Any other query parameter that your provider requires | Not supported. [Open an issue](https://github.com/hoptical/grafana-kafka-datasource/issues).                                                                                                          |
+
+Microsoft Entra ID (formerly Azure AD): the v2.0 endpoint,
+`https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token`, has no query parameters, so
+you do not need to change it. Set **Scope** to `<application-id-uri>/.default`.
+
 ## Behavior
 
 ### Token fetch and caching
@@ -84,6 +103,9 @@ same way as `saslPassword` and other encrypted datasource fields.
 - The token endpoint must be `https://`; plaintext `http://` is rejected unless the host
   is `localhost` or a loopback address (this exception exists solely so local/dev token
   servers work — real deployments should always use HTTPS).
+- A URL with credentials, query parameters or a fragment is rejected before any request is
+  sent. The Config Editor marks the field as invalid, and **Save & Test** reports
+  `OAuth token endpoint URL must not contain credentials, query parameters or fragments`.
 - The token-fetch HTTP client does not follow redirects, so a token endpoint cannot
   forward the client secret to a different host or scheme via a 3xx response.
 - The token endpoint's response body is capped at 1MB; larger responses are rejected

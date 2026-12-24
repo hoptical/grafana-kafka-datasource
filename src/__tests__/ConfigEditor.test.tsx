@@ -389,6 +389,30 @@ describe('ConfigEditor', () => {
     );
   });
 
+  it.each([
+    'https://user:secret@idp.example.com/token',
+    'https://idp.example.com/token?client_secret=secret',
+    'https://idp.example.com/token#secret',
+  ])('shows an error for the OAuth token endpoint %s', (saslOauthTokenEndpoint) => {
+    renderConfigEditor({ securityProtocol: 'SASL_SSL', saslMechanisms: 'OAUTHBEARER', saslOauthTokenEndpoint });
+
+    expect(
+      screen.getByText(/OAuth client credentials go in the Client ID and Client Secret fields/)
+    ).toBeInTheDocument();
+  });
+
+  it('accepts a plain OAuth token endpoint without an error', () => {
+    renderConfigEditor({
+      securityProtocol: 'SASL_SSL',
+      saslMechanisms: 'OAUTHBEARER',
+      saslOauthTokenEndpoint: 'https://login.microsoftonline.com/tenant/oauth2/v2.0/token',
+    });
+
+    expect(
+      screen.queryByText(/OAuth client credentials go in the Client ID and Client Secret fields/)
+    ).not.toBeInTheDocument();
+  });
+
   it('calls onOptionsChange when OAuth client ID changes', () => {
     renderConfigEditor({ securityProtocol: 'SASL_SSL', saslMechanisms: 'OAUTHBEARER' });
     const input = screen.getByPlaceholderText('OAuth Client ID');

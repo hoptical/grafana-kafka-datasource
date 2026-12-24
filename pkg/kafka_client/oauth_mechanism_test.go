@@ -241,6 +241,44 @@ func TestOAuthBearerMechanism_RejectsNonLoopbackHTTP(t *testing.T) {
 	}
 }
 
+// TestOAuthBearerMechanism_RejectsSecretsInEndpoint checks that a URL with
+// userinfo, a query or a fragment is refused before any request is sent.
+func TestOAuthBearerMechanism_RejectsSecretsInEndpoint(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		tokenHandler("token", 600)(w, r)
+	}))
+	defer server.Close()
+
+	cases := map[string]string{
+		"userinfo":             strings.Replace(server.URL, "://", "://user:secret@", 1) + "/token",
+		"username only":        strings.Replace(server.URL, "://", "://secret@", 1) + "/token",
+		"query":                server.URL + "/token?client_secret=secret",
+		"empty query":          server.URL + "/token?",
+		"fragment":             server.URL + "/token#secret",
+		"empty fragment":       server.URL + "/token#",
+		"https userinfo":       "https://user:secret@idp.example.com/token",
+		"https query":          "https://idp.example.com/token?p=secret",
+		"https fragment":       "https://idp.example.com/token#secret",
+		"unparseable userinfo": "https://user:secret@idp.example.com:port/token",
+	}
+	for name, endpoint := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, _, err := newTestOAuthMechanism(endpoint).Start(context.Background())
+			if !errors.Is(err, ErrOAuthTokenEndpoint) || !errors.Is(err, ErrOAuthToken) {
+				t.Fatalf("expected ErrOAuthTokenEndpoint, got %v", err)
+			}
+			if strings.Contains(err.Error(), "secret@") || strings.Contains(err.Error(), "=secret") {
+				t.Fatalf("error leaks secret: %v", err)
+			}
+		})
+	}
+	if got := requests.Load(); got != 0 {
+		t.Fatalf("expected no token requests, got %d", got)
+	}
+}
+
 // TestOAuthBearerMechanism_EndpointErrorsAreRedacted ensures credentials in the
 // token endpoint URL (userinfo, query, or fragments of a malformed URL) never
 // appear in returned errors, which are logged at Error level.
@@ -255,15 +293,19 @@ func TestOAuthBearerMechanism_EndpointErrorsAreRedacted(t *testing.T) {
 		wantMsg  string
 	}{
 		"non-https endpoint": {
-			endpoint: "http://user:pwsecret@idp.example.com/token?client_secret=qsecret",
+			endpoint: "http://idp.example.com/token",
 			wantMsg:  "must use https",
 		},
+		"rejected endpoint": {
+			endpoint: "http://user:pwsecret@idp.example.com/token?client_secret=qsecret",
+			wantMsg:  "must not contain credentials",
+		},
 		"unparseable endpoint": {
-			endpoint: "http://user:pwsecret@idp.example.com:qsecret/token",
+			endpoint: "https://idp.example.com:qsecret/token",
 			wantMsg:  "invalid token endpoint URL",
 		},
 		"request failure": {
-			endpoint: closedURL + "/token?client_secret=qsecret",
+			endpoint: closedURL + "/token",
 			wantMsg:  "token endpoint request failed",
 		},
 	}
@@ -297,7 +339,7 @@ func TestOAuthBearerMechanism_MalformedRedirectLocationIsRedacted(t *testing.T) 
 	}))
 	defer server.Close()
 
-	m := newTestOAuthMechanism(server.URL + "/token?client_secret=qsecret")
+	m := newTestOAuthMechanism(server.URL + "/token")
 	_, _, err := m.Start(context.Background())
 	if err == nil {
 		t.Fatal("expected error")
@@ -526,7 +568,7 @@ func TestOAuthBearerMechanism_NonOKDebugLogIsTruncatedAndRedacted(t *testing.T) 
 	log.DefaultLogger = capture
 	defer func() { log.DefaultLogger = orig }()
 
-	m := newTestOAuthMechanism(server.URL + "/token?client_secret=leak")
+	m := newTestOAuthMechanism(server.URL + "/token")
 	_, _, err := m.Start(context.Background())
 	if err == nil {
 		t.Fatal("expected error")
